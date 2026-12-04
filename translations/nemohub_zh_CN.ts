@@ -118,11 +118,6 @@
         <translation>资产名: </translation>
     </message>
     <message>
-        <location filename="../app/easy.py" line="199"/>
-        <source>embedded</source>
-        <translation>嵌入</translation>
-    </message>
-    <message>
         <location filename="../app/easy.py" line="225"/>
         <source>GO</source>
         <translation>启动</translation>
