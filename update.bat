@@ -1,8 +1,11 @@
-cd /d "%2"
-del /q *.*
-for /d %%i in (*) do rmdir /s /q "%%i" 
+@echo off
+set "SRC=%~1"
+set "DST=%~2"
 
-xcopy /e /q %1 %2
+if "%SRC%"=="" exit /b 1
+if "%DST%"=="" exit /b 1
+if not exist "%DST%\NemoHub.exe" exit /b 1
 
-.\NemoHub
-exit 0
+xcopy /e /i /y /q "%SRC%\*" "%DST%\" || exit /b 1
+start "" "%DST%\NemoHub.exe"
+exit /b 0

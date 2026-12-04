@@ -38,6 +38,59 @@ import app.utils as utils
 from app.config import cfg, get_api_domain
 from app.proxy import ProxySettingsCard
 
+INNO_APP_ID = "{5842F03E-BE75-4F9A-AD5A-119EAB5A0B9E}"
+
+
+def _normalize_windows_dir(path):
+    return path.strip().replace("/", "\\").rstrip("\\").lower()
+
+
+def _detect_installer_scope(install_dir=None, winreg_module=None):
+    if winreg_module is None:
+        if platform.system() != "Windows":
+            return None
+        import winreg as winreg_module
+
+    current_dir = _normalize_windows_dir(
+        install_dir or os.path.dirname(os.path.realpath(sys.executable))
+    )
+    subkey = (
+        rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{INNO_APP_ID}_is1"
+    )
+    views = (
+        winreg_module.KEY_READ | winreg_module.KEY_WOW64_32KEY,
+        winreg_module.KEY_READ | winreg_module.KEY_WOW64_64KEY,
+    )
+    for scope, root in (
+        ("currentuser", winreg_module.HKEY_CURRENT_USER),
+        ("allusers", winreg_module.HKEY_LOCAL_MACHINE),
+    ):
+        for access in views:
+            try:
+                with winreg_module.OpenKey(root, subkey, 0, access) as key:
+                    location, _ = winreg_module.QueryValueEx(key, "InstallLocation")
+            except OSError:
+                continue
+            if location and _normalize_windows_dir(location) == current_dir:
+                return scope
+    return None
+
+
+def _build_installer_args(scope):
+    if scope == "currentuser":
+        return "/SILENT /CURRENTUSER /CLOSEAPPLICATIONS /LAUNCH=1"
+    if scope == "allusers":
+        return "/SILENT /ALLUSERS /CLOSEAPPLICATIONS /LAUNCH=1"
+    return "/CLOSEAPPLICATIONS"
+
+
+def _launch_installer(installer_path, args, workdir):
+    result = ctypes.windll.shell32.ShellExecuteW(
+        None, "open", installer_path, args, workdir, 1
+    )
+    if result <= 32:
+        raise OSError(f"Failed to launch installer (ShellExecuteW code {result})")
+
 
 class SettingsWidget(QFrame):
     def __init__(self, api, parent=None):
@@ -63,68 +116,47 @@ class SettingsWidget(QFrame):
 
     def onCheckUpdate(self):
         if self.latestHub and self.latestHub > self.currentHub:
+            latest_hub = self.latestHub
+            self.latestHub = None
             title = self.tr("New version of NemoHub detected")
             content = self.tr(
                 "Current version of NemoHub is {current}. The latest version is {latest}, Do you want to update?"
-            ).format(current=self.currentHub, latest=self.latestHub)
+            ).format(current=self.currentHub, latest=latest_hub)
             parent = self.parent().parent().parent()
             w = MessageDialog(title, content, parent)
             if w.exec():
-                if not self._has_admin_privileges():
+                tmpdir = tempfile.mkdtemp()
+                installer_path = os.path.join(tmpdir, "NemoHubInstaller.exe")
+                try:
+                    with requests.get(
+                        f"https://{get_api_domain()}/api/nemohub/{latest_hub}/installer",
+                        proxies=utils.get_proxies(),
+                        stream=True,
+                        timeout=(10, 60),
+                    ) as recv:
+                        recv.raise_for_status()
+                        with open(installer_path, "wb") as f:
+                            for chunk in recv.iter_content(chunk_size=65536):
+                                if chunk:
+                                    f.write(chunk)
+
+                    args = _build_installer_args(_detect_installer_scope())
+                    _launch_installer(installer_path, args, tmpdir)
+                except Exception as exc:
+                    shutil.rmtree(tmpdir, ignore_errors=True)
                     InfoBar.error(
-                        title=self.tr("Administrator privileges required"),
-                        content=self.tr(
-                            "Please restart NemoHub as administrator."
-                        ),
+                        title=self.tr("Update failed"),
+                        content=str(exc),
                         orient=Qt.Horizontal,
                         isClosable=True,
                         position=InfoBarPosition.TOP,
                         duration=-1,
                         parent=parent or self,
                     )
-                    self.latestHub = None
                     return
 
-                recv = requests.get(
-                    f"https://{get_api_domain()}/api/nemohub/{self.latestHub}/windows",
-                    proxies=utils.get_proxies(),
-                    stream=True,
-                )
-                recv.raise_for_status()
-
-                tmpdir = tempfile.mkdtemp()
-                output_path = os.path.join(tmpdir, "NemoHub.zip")
-                with open(output_path, "wb") as f:
-                    shutil.copyfileobj(recv.raw, f)
-                with zipfile.ZipFile(output_path, allowZip64=True) as archive:
-                    archive.extractall(tmpdir)
-                os.remove(output_path)
-
-                target_dir = os.path.realpath(os.path.dirname(sys.argv[0]))
-
-                # Find updater executable/script
-                update_path = None
-                for ext in ("exe", "bat", "cmd"):
-                    p = os.path.join(tmpdir, f"update.{ext}")
-                    if os.path.exists(p):
-                        update_path = p
-                        break
-                if update_path is None:
-                    update_path = os.path.join(tmpdir, "update")
-
-                # Delay to release file locks, then run updater detached
-                cmd = f'cmd /c timeout /T 5 /NOBREAK > NUL & "{update_path}" "{tmpdir}" "{target_dir}"'
-
                 QApplication.quit()
-                subprocess.Popen(
-                    cmd,
-                    cwd=tmpdir,
-                    shell=True,
-                    start_new_session=True,
-                )
                 sys.exit(0)
-            else:
-                self.latestHub = None
 
         if not self.currentNemo:
             return
