@@ -405,9 +405,9 @@ Downloading an issued studio license uses no additional months.</source>
     <message>
         <location filename="../app/license.py" line="216"/>
         <source>The new period starts today. The old offline license stays valid until its renewal deadline.
-Issued time is not refunded.</source>
+Remaining days are not transferred; email contact@nemopuppet.com afterward for credit compensation.</source>
         <translation>新的许可周期从今天开始。旧离线许可证在其续期截止前仍然有效。
-已签发的时长不予退还。</translation>
+当月剩余天数不转移；换机后可发送邮件至 contact@nemopuppet.com 申请额度补偿。</translation>
     </message>
     <message>
         <location filename="../app/license.py" line="251"/>
@@ -504,6 +504,50 @@ An already-issued license will be downloaded without another charge.</source>
 Overall expiry includes unused months. Downloading an issued license uses no additional months.</source>
         <translation>激活和续期每次消耗 1 个月，本地许可证在续期截止日期前可离线使用。
 到期时间包含尚未使用的月数。下载已签发的许可证不会额外扣除月数。</translation>
+    </message>
+    <message>
+        <source>Each activation or renewal uses one month offline until Renew by. You can transfer machines anytime,
+but remaining days are not transferred (costs 1 month). Email contact@nemopuppet.com for credit compensation.</source>
+        <translation>每次激活或续期可使用 1 个月，并在续期截止日期前离线绑定于单台机器。您可随时自行换机，
+但当月剩余天数不转移（消耗 1 个月）。如需额度补偿，请发送邮件至 contact@nemopuppet.com。</translation>
+    </message>
+    <message>
+        <source>This seat is assigned to another machine until {date}. Click Clear, then Activate to transfer now using one month (remaining days are not transferred; email contact@nemopuppet.com afterward for credit compensation).</source>
+        <translation>此席位已绑定至另一台机器（有效期至 {date}）。请先点击“清除”，再点击“激活”消耗 1 个月立即换机（剩余天数不转移；换机后可发邮件至 contact@nemopuppet.com 申请额度补偿）。</translation>
+    </message>
+    <message>
+        <source>Clear the assignment on {machine}?
+You can transfer mid-month, but remaining days will NOT be transferred. Activating on another machine starts a new period.
+A matching local file is removed. Other offline copies stay valid until renewal.
+You can email contact@nemopuppet.com afterward to request credit compensation.</source>
+        <translation>清除 {machine} 上的席位绑定？
+您可自行月中换机，但当月剩余天数不会转移。在另一台机器上激活将开始新的计费周期。
+本机对应的许可文件将被删除，其他离线副本在续期截止前仍有效。
+换机后可发送邮件至 contact@nemopuppet.com 申请额度补偿。</translation>
+    </message>
+    <message>
+        <source>Clear the expired assignment on {machine}?
+Unused months stay. Activating on a machine will start a new month.
+A matching local file is removed.</source>
+        <translation>清除 {machine} 上已过期的席位绑定？
+未使用的月数保留，在机器上激活将开始新的一个月。
+本机对应的许可文件将被删除。</translation>
+    </message>
+    <message>
+        <source>Active until {date} with 0 months left. Ask your studio administrator to allocate another month, or email contact@nemopuppet.com for credit compensation.</source>
+        <translation>当前有效期至 {date}，剩余 0 个月。请联系工作室管理员分配新月数，或发邮件至 contact@nemopuppet.com 申请额度补偿。</translation>
+    </message>
+    <message>
+        <source>Active until {date} with 0 months left. Mid-month transfer requires 1 month; purchase another month or email contact@nemopuppet.com for credit compensation.</source>
+        <translation>当前有效期至 {date}，剩余 0 个月。月中换机需消耗 1 个月；请购买新月数或发邮件至 contact@nemopuppet.com 申请额度补偿。</translation>
+    </message>
+    <message>
+        <source>0 allocated months remaining. Bound to {machine} until {date}. Ask your studio administrator to allocate another month, or email contact@nemopuppet.com for credit compensation.</source>
+        <translation>剩余分配月数为 0，当前绑定于 {machine}（有效期至 {date}）。请联系工作室管理员分配新月数，或发邮件至 contact@nemopuppet.com 申请额度补偿。</translation>
+    </message>
+    <message>
+        <source>0 months remaining. Bound to {machine} until {date}. Mid-month transfer uses 1 month (remaining days are not transferred); email contact@nemopuppet.com for credit compensation.</source>
+        <translation>剩余月数为 0，当前绑定于 {machine}（有效期至 {date}）。月中换机需消耗 1 个月（剩余天数不转移）；如需额度补偿，请发邮件至 contact@nemopuppet.com。</translation>
     </message>
 </context>
 <context>

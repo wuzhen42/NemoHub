@@ -107,8 +107,13 @@ class LicenseWidget(QFrame):
 
     @staticmethod
     def _is_spent(seat, now):
-        expires = as_datetime(seat.get('expired_at'))
+        expires = as_datetime(seat.get('expired_at') or seat.get('to_renew_at'))
         return seat['months'] <= 0 and bool(not expires or expires <= now)
+
+    @staticmethod
+    def _is_active_period(seat, now):
+        renew_by = as_datetime(seat.get('to_renew_at'))
+        return bool(renew_by and renew_by > now)
 
     def _show_seats(self, seats):
         previous = self.selectedSeat()
@@ -200,7 +205,12 @@ class LicenseWidget(QFrame):
             return
         replacement = bool(seat.get('fingerprint') or seat.get('hostname'))
         if not self.api.is_subaccount and replacement:
-            self._error(ApiError(403, self.tr('This seat is assigned to another machine. Click Clear, then Activate to use it on this machine.')))
+            if self._is_active_period(seat, now):
+                self._error(ApiError(403, self.tr(
+                    'This seat is assigned to another machine until {date}. Click Clear, then Activate to transfer now using one month (remaining days are not transferred; email contact@nemopuppet.com afterward for credit compensation).'
+                ).format(date=renew_by.astimezone().strftime('%Y-%m-%d'))))
+            else:
+                self._error(ApiError(403, self.tr('This seat is assigned to another machine. Click Clear, then Activate to use it on this machine.')))
             return
         if not self._confirm_overwrite(seat):
             return
@@ -211,7 +221,7 @@ class LicenseWidget(QFrame):
         if replacement and self.api.is_subaccount:
             text += '\n\n' + self.tr(
                 'The new period starts today. The old offline license stays valid until its renewal deadline.\n'
-                'Issued time is not refunded.'
+                'Remaining days are not transferred; email contact@nemopuppet.com afterward for credit compensation.'
             )
         if self._confirm(self.tr('Activate License'), text):
             self._run(lambda: self.store.issue('activate', seat, replace_machine=replacement), self._saved, reload=True)
@@ -258,11 +268,23 @@ class LicenseWidget(QFrame):
         if (not seat or self.api.is_studio_owner or self.worker
                 or not (seat.get('fingerprint') or seat.get('hostname'))):
             return
-        text = self.tr(
-            'Clear the assignment on {machine}?\n'
-            'Unused months stay. Reactivation costs one month.\n'
-            'A matching local file is removed. Other offline copies stay valid until renewal.'
-        ).format(machine=seat.get('hostname') or self.tr('Unknown'))
+        now = datetime.datetime.now(datetime.timezone.utc)
+        active = self._is_active_period(seat, now)
+        if active and seat['months'] <= 0:
+            return
+        if active:
+            text = self.tr(
+                'Clear the assignment on {machine}?\n'
+                'You can transfer mid-month, but remaining days will NOT be transferred. Activating on another machine starts a new period.\n'
+                'A matching local file is removed. Other offline copies stay valid until renewal.\n'
+                'You can email contact@nemopuppet.com afterward to request credit compensation.'
+            ).format(machine=seat.get('hostname') or self.tr('Unknown'))
+        else:
+            text = self.tr(
+                'Clear the expired assignment on {machine}?\n'
+                'Unused months stay. Activating on a machine will start a new month.\n'
+                'A matching local file is removed.'
+            ).format(machine=seat.get('hostname') or self.tr('Unknown'))
         if self._confirm(self.tr('Clear license assignment'), text):
             self._run(lambda: self.store.deactivate(seat), lambda _: self.getSeatLicense(), reload=True)
 
@@ -274,15 +296,44 @@ class LicenseWidget(QFrame):
         now = datetime.datetime.now(datetime.timezone.utc)
         renew_by = as_datetime(seat.get('to_renew_at')) if seat else None
         renew_allowed = bool(renew_by and renew_by <= now)
+        active = bool(seat and self._is_active_period(seat, now))
+        assigned = bool(seat and (seat.get('fingerprint') or seat.get('hostname')))
+        can_clear = assigned and (balance or not active)
         self.buttonActivate.setEnabled(ready and balance and not same)
         self.buttonRetry.setVisible(self.api.is_subaccount and self.store.pending_path.exists())
         self.buttonRetry.setEnabled(self.worker is None)
         self.buttonRefresh.setEnabled(ready and same and balance and renew_allowed)
         # Clearing an owned assignment requires neither the old machine nor a
         # local file (or even a fingerprint for this computer).
-        assigned = bool(seat and (seat.get('fingerprint') or seat.get('hostname')))
-        self.buttonDeactivate.setEnabled(assigned and self.worker is None
+        self.buttonDeactivate.setEnabled(can_clear and self.worker is None
                                          and not self.api.is_studio_owner)
+        if assigned and active and not balance:
+            date = renew_by.astimezone().strftime('%Y-%m-%d')
+            if self.api.is_subaccount:
+                tip = self.tr(
+                    'Active until {date} with 0 months left. Ask your studio administrator to allocate another month, or email contact@nemopuppet.com for credit compensation.'
+                ).format(date=date)
+            else:
+                tip = self.tr(
+                    'Active until {date} with 0 months left. Mid-month transfer requires 1 month; purchase another month or email contact@nemopuppet.com for credit compensation.'
+                ).format(date=date)
+            self.buttonDeactivate.setToolTip(tip)
+        else:
+            self.buttonDeactivate.setToolTip('')
+        if assigned and not same and active and not balance:
+            date = renew_by.astimezone().strftime('%Y-%m-%d')
+            machine = seat.get('hostname') or self.tr('Unknown')
+            if self.api.is_subaccount:
+                tip = self.tr(
+                    '0 allocated months remaining. Bound to {machine} until {date}. Ask your studio administrator to allocate another month, or email contact@nemopuppet.com for credit compensation.'
+                ).format(machine=machine, date=date)
+            else:
+                tip = self.tr(
+                    '0 months remaining. Bound to {machine} until {date}. Mid-month transfer uses 1 month (remaining days are not transferred); email contact@nemopuppet.com for credit compensation.'
+                ).format(machine=machine, date=date)
+            self.buttonActivate.setToolTip(tip)
+        else:
+            self.buttonActivate.setToolTip('')
         self.buttonDownload.setEnabled(same and self.worker is None)
 
     def showLicenseFileInFolder(self):
@@ -295,12 +346,12 @@ class LicenseWidget(QFrame):
     def setup(self):
         self.layout = QVBoxLayout(self)
         self.infoCard = SettingCard(FIF.INFO, self.tr('How Seat Licenses Work'),
-            self.tr('Activation and renewal each use one month. The local file works offline until its renewal deadline.\nOverall expiry includes unused months. Downloading an issued license uses no additional months.'))
+            self.tr('Each activation or renewal uses one month offline until Renew by. You can transfer machines anytime,\nbut remaining days are not transferred (costs 1 month). Email contact@nemopuppet.com for credit compensation.'))
         self.infoCard.contentLabel.setWordWrap(True)
         self.infoCard.vBoxLayout.setAlignment(self.infoCard.contentLabel, Qt.Alignment())
         self.infoCard.hBoxLayout.setStretch(2, 1)
         self.infoCard.hBoxLayout.setStretch(self.infoCard.hBoxLayout.count() - 1, 0)
-        self.infoCard.setFixedHeight(90)
+        self.infoCard.setFixedHeight(100)
         self.layout.addWidget(self.infoCard)
         self.layout.addWidget(SettingCard(FIF.GLOBE, self.tr('Host Name'), self.hostName))
         self.licenseCard = PrimaryPushSettingCard(self.tr('Show in Folder'), FIF.FINGERPRINT, self.tr('License'), self.tr('Machine: ') + (self.machineID or self.tr('Unknown')))
